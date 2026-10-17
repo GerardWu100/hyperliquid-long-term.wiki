@@ -37,13 +37,13 @@ The three commands are defined under `[project.scripts]` in `pyproject.toml`.
 uv run pytest -q
 ```
 
-The tests are in `tests/unit/`. They use fake candle sources and fake ClickHouse clients, so they need no network, no ClickHouse, and no `.env`. They cover window arithmetic, backward paging, overlap and horizon clamping, candle validation, request weights, chunked inserts, gap SQL and parsing, schema DDL (including the codecs and that startup never alters existing tables), configuration loading and precedence, notifications, and the quality report's symbol filter.
+The tests are in `tests/unit/`. They use fake candle sources and fake ClickHouse clients, so they need no network, no ClickHouse, and no `.env`. They cover window arithmetic, backward paging, overlap and horizon clamping, candle validation, request weights, chunked inserts, gap SQL and parsing, schema DDL (including the codecs and that startup never alters existing tables), configuration loading, override merging and unknown keys, allowlist skipping, run metadata (`skipped` rows and the `error` column), log pruning, notifications, and the quality report's symbol filter.
 
 Nothing tests against the live Hyperliquid API or a real ClickHouse server. After changing the client, the fetcher, or SQL, run one cycle against a scratch database and read the quality report.
 
 `ruff` is installed with the project (`uv run ruff check`, `uv run ruff format`) but has no configuration and CI does not run it.
 
-`pytest`, `ruff`, and `matplotlib` (used by `blog/generate_charts.py`) are listed as ordinary dependencies, not development ones. They therefore also end up in the Docker image.
+`pytest`, `ruff`, and `matplotlib` (used by `blog/generate_charts.py`) are in the `dev` dependency group. `uv sync` installs them; the Docker image runs `uv sync --no-dev` and does not contain them.
 
 ## Changing the schema
 

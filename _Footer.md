@@ -1,1 +1,1 @@
-Written against commit [`0867ad4`](https://github.com/GerardWu100/hyperliquid-long-term/commit/0867ad4) (17 October 2026). This wiki is edited by hand, not generated from the repository. Where it and the code disagree, the code is right.
+Written against commit [`e39c34d`](https://github.com/GerardWu100/hyperliquid-long-term/commit/e39c34d) (17 October 2026). This wiki is edited by hand, not generated from the repository. Where it and the code disagree, the code is right.

@@ -82,7 +82,7 @@ Lower `weight_budget_per_min` if other programs on the same IP address call Hype
 
 Symbol names are Hyperliquid coin names, case-sensitive, as `meta` returns them.
 
-> **Allowlist warning.** If any allowlisted symbol is not an active perpetual (a typo, or a coin that was delisted), every cycle fails with `Allowlisted symbols are not active Hyperliquid perps: [...]` and nothing is collected until you fix the list.
+> **Unknown allowlisted symbols.** If an allowlisted symbol is not an active perpetual (a typo, or a coin that was delisted), the cycle skips it and logs `Allowlisted symbols are not active Hyperliquid perps; skipping: ...`, which also sends a warning alert. The other symbols are still collected. The skipped symbol gets a `skipped` row in `ingestion_symbol_status`, and the run is `partial`. If no allowlisted symbol is active, the run is `failed`.
 
 A start time earlier than the horizon floor is moved up to the floor, with a warning. A start time without a time zone fails the cycle whenever a new symbol appears.
 
@@ -111,12 +111,21 @@ The four `alert_*` values affect only the quality report. They do not send alert
 
 - These must be positive or startup fails: `poll_interval_sec`, `overlap_candles`, `rest_horizon_candles`, `weight_budget_per_min`, `request_timeout_sec`, `max_retries`, `batch_insert_max_rows`.
 - `symbols_mode` must be `all` or `allowlist`, and `symbols_allowlist` must be a list.
-- Unknown keys are ignored without a warning, so check the spelling.
-- A key missing from the file takes the default in `config.py`. These match the shipped file except `weight_budget_per_min`, whose code default is `900`.
+- An unknown key (for example a typo such as `poll_interval_secs`) stops startup with `Unknown keys in <file>: [...]`.
+- A value that cannot be converted to the option's type (for example `poll_interval_sec = "abc"`) stops startup.
+- A key missing from the file keeps its built-in value. The defaults in `config.py` equal the shipped file, and a test checks this.
 
 ### Overriding `config.toml` in Docker
 
-The image contains the shipped `config.toml`. To change it, put a full copy in the mounted data folder (`/data/config.toml`) and edit it. That file replaces the built-in one completely; it is not merged with it, so copy the whole file rather than writing only the keys you change.
+The image contains the shipped `config.toml`. To change settings, put a `config.toml` in the mounted data folder (`/data/config.toml`) with only the keys you change. Its keys are merged over the built-in file, so every key you leave out keeps its shipped value. For example, this file changes only the schedule and the symbols:
+
+```toml
+poll_interval_sec = 3600
+symbols_mode = "allowlist"
+symbols_allowlist = ["BTC", "ETH"]
+```
+
+Images built before commit `e39c34d` (including `v1.0.0`) replace the built-in file with the override completely; with those, copy the whole file.
 
 ## ClickHouse users and grants
 

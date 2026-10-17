@@ -195,7 +195,8 @@ Some gaps cannot be closed:
 | Container or host restarts | `restart: unless-stopped` starts it again (after a host reboot, once the Docker daemon starts). The first cycle runs at once and catches up from the watermarks |
 | ClickHouse is not reachable yet | Connection errors (refused, timeout, unknown host name, and similar) are retried for ever. The wait starts at 2 seconds, doubles up to 60 seconds, and adds up to 1 second of jitter. Each retry logs `ClickHouse not ready` |
 | ClickHouse rejects the login or a grant | Not retried inside the cycle. The cycle fails, the service logs it and tries again after the next sleep |
-| `meta` request fails after retries | The whole cycle fails; no run row is written for it |
+| `meta` request fails after retries | The whole cycle fails. A `failed` run row with the exception in `error` is written, if ClickHouse accepts it |
+| An allowlisted symbol is not an active perpetual | It is skipped with a warning and a `skipped` status row; the other symbols are collected and the run is `partial` |
 | One symbol fails (API error, bad candle, insert error) | That symbol is `failed` for that phase; the cycle continues. The run status becomes `partial`, or `failed` if every symbol failed |
 | Writing the run rows fails | Logged and ignored. The candles are already stored |
 | Down for longer than the horizon | The catch-up start is clamped to the horizon floor. Minutes older than that are lost for good |
@@ -203,7 +204,7 @@ Some gaps cannot be closed:
 
 A failed cycle never ends the service: the scheduler logs the exception, sleeps, and runs the next cycle. The scheduler measures the sleep from the end of a cycle, so the time between cycle starts is the cycle's own length plus `poll_interval_sec` plus a random 0 to 30 seconds.
 
-`ingestion_runs.mode` is `initial` when the cycle found at least one new symbol, and `incremental` otherwise. The `error` column is always empty in the current code; failure details are in `ingestion_symbol_status.error` and in the logs.
+`ingestion_runs.mode` is `initial` when the cycle found at least one new symbol, and `incremental` otherwise. The `error` column lists failed and skipped symbols, or holds the exception when the whole cycle failed; per-symbol exception text is in `ingestion_symbol_status.error` and in the logs.
 
 ## Alerts
 

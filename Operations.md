@@ -40,7 +40,7 @@ The network is how the collector finds ClickHouse (and Apprise) by container nam
 | Inside the container | On the host (published-image setup) | Contents |
 |---|---|---|
 | `/data/logs/` | `~/.containers/hyperliquid-long-term/logs/` | Log files |
-| `/data/config.toml` | `~/.containers/hyperliquid-long-term/config.toml` | Optional; replaces the built-in settings |
+| `/data/config.toml` | `~/.containers/hyperliquid-long-term/config.toml` | Optional; only the keys you change, merged over the built-in settings |
 | `/app/.env` | `~/.containers/hyperliquid-long-term/.env` | ClickHouse and Apprise settings, mounted read-only |
 
 Create the `.env` file before the first start. If it is missing, Docker creates an empty folder with that name, the collector finds no settings, and it stops with `Missing required environment variable: IVYDB_CLICKHOUSE_HOST` in a restart loop. To fix it: `docker compose down`, delete the empty folder, create the file, start again.
@@ -54,7 +54,15 @@ Every line goes to two places:
 - the container output, read with `docker logs -f hyperliquid-candles`;
 - files in `/data/logs/`: `YYYY-MM-DD_NNN.log` with every line, and `YYYY-MM-DD_NNN_errors.log` with errors only. The date is the UTC date the process started and `NNN` counts up from `001`.
 
-The service writes one pair of files per process start and keeps them for its whole life. A one-off command run in the container (quality report, single cycle) starts its own pair. Nothing rotates or deletes these files, and the `httpx` library logs every HTTP request at `INFO`, so a full-market deployment adds roughly one line per symbol per cycle. Delete old files from time to time, or set `log_level = "WARNING"`.
+The service writes one pair of files per process start. A one-off command run in the container (quality report, single cycle) starts its own pair. Disk use is bounded:
+
+| Limit | Value |
+|---|---|
+| Size at which a file rolls over to `.log.1`, `.log.2`, ... | 10 MB |
+| Rolled-over copies kept per file | 5 |
+| Process runs (pairs of files) kept in the folder; older ones are deleted at startup | 30 |
+
+The worst case is therefore about 30 × 2 × 6 × 10 MB, but a normal run stays far below one file. The `httpx` and `httpcore` libraries log at `WARNING`, so per-request lines appear only with `log_level = "DEBUG"`. The limits are constants at the top of `logging_setup.py`.
 
 Docker's own copy of the output is also unlimited by default. To cap it, add this to the service in your Compose file (a Docker option, not part of the shipped file):
 
@@ -200,7 +208,8 @@ WHERE database = 'hyperliquid' AND table = 'candles_1m' AND active;
 | `ClickHouse not ready: ... Connection refused` | Wrong port (often the host-published port used inside Docker) or ClickHouse is down | Use the internal HTTP port, usually `8123` |
 | `Missing required environment variable: ...` | `.env` is missing, incomplete, or a folder | See [Volumes and files](#volumes-and-files) |
 | `Ingestion cycle failed` with `Authentication failed`, `ACCESS_DENIED`, or `Not enough privileges` | Wrong password or missing grant | Fix the user (see [Configuration](Configuration#clickhouse-users-and-grants)). The service retries after each sleep |
-| `Allowlisted symbols are not active Hyperliquid perps` on every cycle | A typo or a delisted coin in `symbols_allowlist` | Remove it and recreate the container |
+| `Allowlisted symbols are not active Hyperliquid perps; skipping: ...` and `partial` runs | A typo or a delisted coin in `symbols_allowlist`. The other symbols are still collected | Fix or remove it and recreate the container |
+| `Unknown keys in /data/config.toml: [...]` at startup | A misspelled option in the override file | Fix the key name; see [Configuration](Configuration#validation-and-missing-keys) |
 | Many `Transient Hyperliquid status 429` lines | Another program on the same IP address uses Hyperliquid too, or the budget is too high | Lower `weight_budget_per_min` |
 | `Symbol X failed during incremental ingestion` with `Candle high is below ...` or a similar check | The API returned a candle that fails validation | Usually passes on the next cycle. If it repeats, the API format may have changed |
 | Old entries in the quality report's `gaps` section that never close | The collector was down longer than the horizon | Nothing can recover them from this API |

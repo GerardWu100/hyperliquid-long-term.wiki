@@ -33,13 +33,13 @@ One row per finished cycle. Plain `MergeTree`, sorted by `started_at`.
 | `run_id` | `UUID` | Cycle identifier; joins to `ingestion_symbol_status` |
 | `mode` | `Enum8('initial', 'incremental')` | `initial` if the cycle found at least one symbol with no stored rows |
 | `started_at`, `finished_at` | `DateTime64(3, 'UTC')` | Start and end of the cycle |
-| `symbols_total` | `UInt32` | Symbols selected this cycle |
-| `symbols_ok`, `symbols_failed` | `UInt32` | Symbols that did and did not fail in any phase |
+| `symbols_total` | `UInt32` | Symbols selected this cycle, including skipped allowlist entries |
+| `symbols_ok`, `symbols_failed` | `UInt32` | Collected symbols that did and did not fail in any phase. Skipped symbols count in neither |
 | `candles_inserted` | `UInt64` | Rows sent to `candles_1m`, including overlap repeats |
-| `status` | `Enum8('success', 'partial', 'failed')` | `failed` only when every symbol failed |
-| `error` | `String` | Always empty in the current code |
+| `status` | `Enum8('success', 'partial', 'failed')` | `success`: every symbol collected, none skipped. `failed`: no symbol collected. Otherwise `partial` |
+| `error` | `String` | Empty on `success`. Otherwise lists the symbols, for example `failed: BTC, ETH; skipped (not an active Hyperliquid perp): FOO`, or the exception when the whole cycle failed. At most 1,000 characters |
 
-A cycle that failed before it reached the symbols (for example, the `meta` request failed) writes no row.
+A cycle that failed before it reached the symbols (for example, the `meta` request failed) writes a `failed` row with zero counts and the exception in `error`, such as `HTTPStatusError: ...`. If ClickHouse itself is down, that row cannot be written either.
 
 ## `ingestion_symbol_status`
 
@@ -54,8 +54,8 @@ One row per symbol per phase of each cycle. A symbol that had gaps repaired has 
 | `effective_start` | `DateTime64(3, 'UTC')` | Start actually fetched, after clamping to the horizon |
 | `requested_end` | `DateTime64(3, 'UTC')` | End of the window |
 | `rows_fetched`, `rows_inserted` | `UInt32` | Candles received and sent to ClickHouse |
-| `status` | `Enum8('success', 'skipped', 'failed')` | The current code writes only `success` and `failed` |
-| `error` | `String` | The exception message when `failed` |
+| `status` | `Enum8('success', 'skipped', 'failed')` | `skipped` marks an allowlisted symbol that is not an active perpetual; nothing was fetched for it |
+| `error` | `String` | The exception message when `failed`; `not an active Hyperliquid perp` when `skipped` |
 | `recorded_at` | `DateTime64(3, 'UTC')` | When the row was written |
 
 ## Read with de-duplication
